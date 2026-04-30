@@ -1,0 +1,132 @@
+﻿@using DashboardData.Models
+@using DashboardData.Services
+@page "/dashboard"
+@rendermode InteractiveServer
+@attribute [StreamRendering]
+@inject ISensorService SensorService
+@inject NavigationManager NavManager
+
+<PageTitle>Mon Dashboard Data</PageTitle>
+
+<h1>Tableau de Bord</h1>
+
+<div class="alert-info">
+    Bienvenue sur l'interface de pilotage.
+    Nous sommes le : <strong>@DateTime.Now.ToString("dd MMM yyyy")</strong>
+</div>
+
+<p>
+    Status du système :
+    @if (IsSystemOK)
+    {
+        <span class="badge bg-success">Opérationnel</span>
+    }
+    else
+    {
+        <span class="badge bg-danger">Erreur Critique</span>
+    }
+</p>
+
+@if (_isLoading)
+{
+    <p><em>Chargement des données...</em></p>
+}
+else
+{
+    <button class="btn btn-primary" @onclick="AddNewSensor">Add New</button>
+
+    <table class="table table-striped">
+        <thead>
+            <tr>
+                <th>Capteur</th>
+                <th>Valeur</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var sensor in _sensors)
+            {
+                <tr>
+                    <td>@sensor.Name</td>
+                    <td>@sensor.Value</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+
+    <div class="row mb-4">
+        <div class="col-md-8">
+            <div class="card shadow-sm h-100">
+                <div class="card-header bg-white">
+                    <h5 class="mb-0">Températures Moyennes</h5>
+                </div>
+                <div class="card-body">
+                    <RadzenChart SeriesClick="@OnChartClick">
+                        <RadzenColumnSeries Data="@LocationStats" CategoryProperty="LocationName" ValueProperty="AverageValue" Title="Moyenne" Fill="#0d6efd" />
+                        <RadzenValueAxis Formatter="@FormatValue" />
+                        <RadzenLegend Visible="false" />
+                    </RadzenChart>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card shadow-sm h-100">
+                <div class="card-header bg-white">
+                    <h5 class="mb-0"><i class="bi bi-speedometer2 text-danger"></i> Valeur Max Détectée</h5>
+                </div>
+                <div class="card-body text-center d-flex flex-column justify-content-center">
+                    <RadzenRadialGauge Style="width: 100%; height: 250px;">
+                        <RadzenRadialGaugeScale StartValue="0" EndValue="100" Step="20">
+                            <RadzenRadialGaugeScalePointer Value="@Max" Length="0.6" ShowValue="true" />
+                            <!-- Zone verte -->
+                            <RadzenRadialGaugeScaleRange From="0" To="40" Fill="green" />
+                            <!-- Zone orange -->
+                            <RadzenRadialGaugeScaleRange From="40" To="70" Fill="orange" />
+                            <!-- Zone rouge -->
+                            <RadzenRadialGaugeScaleRange From="70" To="100" Fill="red" />
+                        </RadzenRadialGaugeScale>
+                    </RadzenRadialGauge>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private bool IsSystemOK = true;
+    private List<SensorData> _sensors = new();
+    private List<LocationStat> LocationStats = new();
+    private bool _isLoading = true;
+    private string? SelectedLocationFilter = null;
+    private double Max = 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _sensors = await SensorService.GetSensorDataAsync();
+        LocationStats = await SensorService.GetAverageValueByLocationAsync();
+        Max = _sensors.Any() ? _sensors.Max(s => s.Value) : 0;
+        _isLoading = false;
+    }
+
+    private string FormatValue(object value)
+    {
+        return Math.Round((double)value, 1) + " °C";
+    }
+
+    private void AddNewSensor(MouseEventArgs args)
+    {
+        NavManager.NavigateTo("/add-sensor");
+    }
+
+    private void OnChartClick(SeriesClickEventArgs args)
+    {
+        string clickedLocation = args.Category.ToString()!;
+        if (SelectedLocationFilter == clickedLocation)
+            SelectedLocationFilter = null;
+        else
+            SelectedLocationFilter = clickedLocation;
+    }
+
+    private List<SensorData> FilteredSensors => SelectedLocationFilter == null
+        ? _sensors
+        : _sensors.Where(s => s.Name.Contains(SelectedLocationFilter)).ToList();
+}

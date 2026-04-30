@@ -1,0 +1,106 @@
+﻿@using DashboardData.Models
+@using DashboardData.Services
+@page "/dashboard"
+@rendermode InteractiveServer
+@attribute [StreamRendering]
+@inject ISensorService SensorService
+@inject NavigationManager NavManager
+
+<div class="row mb-4">
+    <div class="col-md-4">
+        <div class="card text-white bg-primary">
+            <div class="card-body">
+                <h5 class="card-title"> <i class="bi bi-bookmark-fill"></i> Total Sensors</h5>
+                <h2>@TotalSensors</h2>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card text-white bg-success">
+            <div class="card-body">
+                <h5 class="card-title"><i class="bi bi-thermometer-half"></i> Global Average</h5>
+                <h2>@Average.ToString("F1") °C</h2> 
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card text-white bg-danger">
+            <div class="card-body">
+                <h5 class="card-title"><i class="bi bi-thermometer-high"></i> Max Value</h5>
+                <h2>@MaxValue.ToString("F1") °C</h2> 
+            </div>
+        </div>
+    </div>
+</div>
+
+
+
+@if (Sensors == null)
+{
+    <p>Loading...</p>
+}
+else
+{
+    <button class="btn btn-secondary " @onclick="LoadAll"><i class="bi bi-arrow-clockwise"></i> All Sensors</button>
+    <button class="btn btn-warning " @onclick="LoadCritical"><i class="bi bi-exclamation-triangle"></i> Alertes (> 30.0)</button>
+    <a href="/edit-sensor" class="btn btn-success "> <i class="bi bi-plus"></i> New Sensor</a>
+    <table class="table table-striped">
+        <thead>
+            <tr>
+                <th>Actions</th>
+                <th>Sensor</th>
+                <th>Location</th>
+                <th>Current Value</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var sensor in Sensors)
+            {
+                <tr>
+                    <td>
+                        <a href="/edit-sensor/@sensor.Id" class="btn btn-sm btn-outline-primary"><i class="bi bi-pencil"></i></a>
+                        <button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteSensor(sensor.Id)"><i class="bi bi-trash"></i></button>
+                    </td>
+                    <td>@sensor.Name</td>
+                    <td>@(sensor.Location?.Name ?? "Undefined")</td>
+                    <td>@sensor.Value</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+
+@code {
+    private List<SensorData> Sensors;
+
+    private int TotalSensors;
+    private double Average;
+    private double MaxValue ;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadAll();
+    }
+
+    private async Task LoadAll()
+    {
+        Sensors = await SensorService.GetSensorsAsync();
+        TotalSensors = await SensorService.GetTotalCountAsync();
+        Average = await SensorService.GetAverageValueAsync();
+        MaxValue = await SensorService.GetMaxValueAsync();
+    }
+
+    private async Task LoadCritical()
+    {
+        Sensors = await SensorService.GetCriticalSensorsAsync(30.0);
+    }
+
+    private async Task DeleteSensor(int id)
+    {
+        if (await SensorService.GetSensorByIdAsync(id) != null)
+        {
+            await SensorService.DeleteSensorAsync(id);
+            await LoadAll();
+        }
+    }
+}
